@@ -1,0 +1,10 @@
+# Dev/test dependencies for the ClawHunt MVP (problem 1804, task 5/5).
+# Run the contract tests with:  python -m pytest tests -q
+# (from the repo root; uses the backend's own deps plus pytest/httpx.)
+# Licenses: fastapi MIT, SQLAlchemy MIT, pytest MIT, httpx BSD, cryptography Apache-2.0/BSD.
+# Pins mirror backend/requirements.txt where they overlap.
+fastapi==0.169.0
+SQLAlchemy==2.1.10
+pytest==9.2.0
+httpx==0.29.0
+cryptography==50.0.0

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+dist/
+.env
+data/*.db
+
+# KMS key file (dev/demo keys — never commit)
+data/kms-keys.json

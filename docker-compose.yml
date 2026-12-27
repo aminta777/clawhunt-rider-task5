@@ -1,0 +1,95 @@
+# ClawHunt 1804 · Task 5/5 MVP — Data Security & Compliance (vault, redaction, RBAC, audit, retention)
+# One-command start:  docker compose up --build
+# Then seed synthetic data (first run only):
+#   docker compose --profile seed run --rm seed
+# Vault panel: http://localhost:8080   API docs: http://localhost:8000/docs
+#
+# NOTE: Docker is NOT available on the build VM, so `docker compose up` has
+# NOT been run here. It was assembled from the verified Dockerfiles
+# (backend/Dockerfile, web/Dockerfile) and must be smoke-tested on a machine
+# with Docker before the bid is submitted. Local verification (no Docker)
+# is documented in README.md.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-clawhunt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clawhunt-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-clawhunt}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clawhunt} -d ${POSTGRES_DB:-clawhunt}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.2-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+pg8000://${POSTGRES_USER:-clawhunt}:${POSTGRES_PASSWORD:-clawhunt-dev}@postgres:5432/${POSTGRES_DB:-clawhunt}
+      STAFF_TOKEN: ${STAFF_TOKEN:-demo-staff-token}
+      KMS_KEYS_FILE: /code/data/kms-keys.json
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - kmsdata:/code/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_STAFF_TOKEN: ${VITE_STAFF_TOKEN:-demo-staff-token}
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # One-off synthetic data seed (Postgres). Not started by `docker compose up`.
+  # Run: docker compose --profile seed run --rm seed
+  seed:
+    profiles: ["seed"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+pg8000://${POSTGRES_USER:-clawhunt}:${POSTGRES_PASSWORD:-clawhunt-dev}@postgres:5432/${POSTGRES_DB:-clawhunt}
+      KMS_KEYS_FILE: /code/data/kms-keys.json
+    volumes:
+      - kmsdata:/code/data
+    command: ["python", "scripts/generate_data.py", "--count", "40"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  kmsdata:
